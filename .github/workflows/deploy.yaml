@@ -1,15 +1,21 @@
+
 name: Deploy MultiDocker
+
 on:
   push:
     branches:
-      - main # check your repo, your default branch might be master!
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v3
-      
+      # Pobranie kodu repozytorium
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Logowanie do Docker Hub
       - name: Docker login
         run: |
           echo "$DOCKER_PASSWORD" | docker login \
@@ -19,22 +25,34 @@ jobs:
           DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
           DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
 
-      - run: docker build -t rallycoding/react-test -f ./client/Dockerfile.dev ./client
-      - run: docker run -e CI=true rallycoding/react-test npm test
+      # Testy klienta React
+      - name: Build React test image
+        run: docker build -t ${{ secrets.DOCKER_USERNAME }}/react-test -f ./client/Dockerfile.dev ./client
 
-      - run: docker build -t rallycoding/multi-client ./client
-      - run: docker build -t rallycoding/multi-nginx ./nginx
-      - run: docker build -t rallycoding/multi-server ./server
-      - run: docker build -t rallycoding/multi-worker ./worker
+      - name: Run React tests
+        run: docker run -e CI=true ${{ secrets.DOCKER_USERNAME }}/react-test npm test
 
-      - run: docker push rallycoding/multi-client
-      - run: docker push rallycoding/multi-nginx
-      - run: docker push rallycoding/multi-server
-      - run: docker push rallycoding/multi-worker
+      # Budowanie obrazów produkcyjnych
+      - name: Build production images
+        run: |
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/multi-client ./client
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/multi-nginx ./nginx
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/multi-server ./server
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/multi-worker ./worker
 
+      # Wysyłanie obrazów do Docker Hub
+      - name: Push Docker images
+        run: |
+          docker push ${{ secrets.DOCKER_USERNAME }}/multi-client
+          docker push ${{ secrets.DOCKER_USERNAME }}/multi-nginx
+          docker push ${{ secrets.DOCKER_USERNAME }}/multi-server
+          docker push ${{ secrets.DOCKER_USERNAME }}/multi-worker
+
+      # Przygotowanie paczki wdrożeniowej
       - name: Generate deployment package
         run: zip -r deploy.zip . -x '*.git*'
 
+      # Wdrożenie na AWS Elastic Beanstalk
       - name: Deploy to EB
         uses: einaregilsson/beanstalk-deploy@v18
         with:
